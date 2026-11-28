@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.build/
+combinatorics/chess/publication/budget_completion_weights.txt
+combinatorics/chess/publication/constraint_systems_verification.json
