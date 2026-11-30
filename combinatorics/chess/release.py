@@ -178,11 +178,12 @@ def inspect_bytes(compressed):
     return manifest, data
 
 
-def verify(path, *, full=False):
-    """Verify an isolated extraction; full mode regenerates scalar pawn tables.
+def verify(path, *, full=False, full_square_colors=False):
+    """Verify both counts in an isolated extraction.
 
-    Both completion models are reproduced from supplied exact tables. The
-    larger square-color table has a separate regeneration target.
+    By default both counts use the supplied tables. Set full to regenerate
+    the origin and scalar capture tables, and full_square_colors to regenerate
+    the bishop square-color histogram. These options can be used together.
 
     Launch this outer driver through the host's bounded-job mechanism. It does
     not start a nested resource scope or access the network.
@@ -203,17 +204,32 @@ def verify(path, *, full=False):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         cwd = root / CHESS
+
+        def regenerate_table(filename, target, *make_variables):
+            table = cwd / "publication" / filename
+            table.unlink()
+            subprocess.run([*make, *make_variables, target], cwd=cwd, env=make_environment, check=True)
+            if not table.is_file() or table.read_bytes() != contents[f"{CHESS}/publication/{filename}"]:
+                raise RuntimeError(f"Regeneration did not reproduce {filename}")
+
         if full:
             # Keep published inputs intact and compare coefficient values,
             # since regenerated records have different elapsed-time metadata.
             table_dir = cwd / "publication/mcdonagh_exclusion_tables"
             table_dir.rename(table_dir.with_name("reference_origin_tables"))
-            subprocess.run([*make, "regenerate-capture"], cwd=cwd, env=make_environment, check=True)
+            regenerate_table("gourion_symbolic16_14.txt", "regenerate-capture")
             subprocess.run([*make, "check-regenerated"], cwd=cwd, env=make_environment, check=True)
+        if full_square_colors:
+            # Earlier archives also have this target, with a 768-MiB default
+            # heap that cannot finish the full histogram.
+            regenerate_table("gourion_square_colors16_14.txt", "regenerate-square-colors",
+                             "HALL_LIMIT=timeout 14400s prlimit --as=7516192768 --",
+                             "RTS=+RTS -M4g -RTS")
         subprocess.run([*make, "check"], cwd=cwd, env=make_environment, check=True)
         for name, expected in manifest["files"].items():
             if full and "/mcdonagh_exclusion_tables/" in name:
                 continue
             if digest((root / name).read_bytes()) != expected:
                 raise RuntimeError(f"Packaged input changed during verification: {name}")
-    return {"status": "passed", "full_regeneration": full, "archive_sha256": digest(compressed)}
+    return {"status": "passed", "full_regeneration": full, "square_color_regeneration": full_square_colors,
+            "archive_sha256": digest(compressed)}

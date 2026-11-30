@@ -237,11 +237,20 @@ class ReleaseTests(unittest.TestCase):
             manifest, contents = release.inspect(self.path)
         self.assertEqual(set(contents), set(manifest["files"]))
 
+    def fresh_table_recipe(self, target):
+        tables = {"regenerate-capture": "gourion_symbolic16_14.txt",
+                  "regenerate-square-colors": "gourion_square_colors16_14.txt"}
+        if target not in tables:
+            return "true"
+        path = "publication/" + tables[target]
+        return f"test ! -e {path} && printf %s {release.CHESS}/{path} > {path}"
+
     def test_make_environment_cannot_skip_recipes(self):
         marker = self.root / "executed"
-        targets = ("regenerate-capture", "check-regenerated", "check")
+        targets = ("regenerate-capture", "check-regenerated", "regenerate-square-colors", "check")
         makefile = ".PHONY: " + " ".join(targets) + "\n" + "".join(
-            f"{target}:\n\t@printf '%s\\n' {target} >> '{marker}'\n" for target in targets)
+            f"{target}:\n\t@{self.fresh_table_recipe(target)}\n\t@echo {target} >> '{marker}'\n"
+            for target in targets)
         (self.root / release.CHESS / "Makefile").write_text(makefile)
         self.refresh_pins()
         self.build()
@@ -250,11 +259,44 @@ class ReleaseTests(unittest.TestCase):
                 with self.subTest(variable=variable, flag=flag):
                     marker.unlink(missing_ok=True)
                     with patch.dict(os.environ, {variable: flag}):
-                        result = release.verify(self.path, full=True)
+                        result = release.verify(self.path, full=True, full_square_colors=True)
                     self.assertEqual(result["status"], "passed")
+                    self.assertTrue(result["full_regeneration"])
+                    self.assertTrue(result["square_color_regeneration"])
                     self.assertTrue(marker.exists(), "verification did not execute its recipes")
                     if marker.exists():
                         self.assertEqual(marker.read_text().splitlines(), list(targets))
+
+    def test_square_color_regeneration_can_run_without_scalar_regeneration(self):
+        target = "regenerate-square-colors"
+        makefile = ("RTS := +RTS -M768m -RTS\nHALL_LIMIT := timeout 6900s prlimit --as=2147483648 --\n"
+                    f".PHONY: {target} check\n{target}:\n"
+                    "\t@test '$(RTS)' = '+RTS -M4g -RTS'\n"
+                    "\t@test '$(HALL_LIMIT)' = 'timeout 14400s prlimit --as=7516192768 --'\n"
+                    f"\t@{self.fresh_table_recipe(target)}\n"
+                    "check:\n\t@test '$(RTS)' = '+RTS -M768m -RTS'\n")
+        (self.root / release.CHESS / "Makefile").write_text(makefile)
+        self.refresh_pins()
+        self.build()
+        result = release.verify(self.path, full_square_colors=True)
+        self.assertFalse(result["full_regeneration"])
+        self.assertTrue(result["square_color_regeneration"])
+        self.assertFalse(release.verify(self.path)["square_color_regeneration"])
+
+    def test_missing_or_changed_regenerated_table_fails_before_weighting(self):
+        cases = (("regenerate-capture", "gourion_symbolic16_14.txt", {"full": True}),
+                 ("regenerate-square-colors", "gourion_square_colors16_14.txt", {"full_square_colors": True}))
+        for target, name, flags in cases:
+            for recipe in ("true", f"echo changed > publication/{name}"):
+                with self.subTest(target=target, recipe=recipe):
+                    makefile = (f".PHONY: {target} check-regenerated check\n"
+                                f"{target}:\n\t@{recipe}\n"
+                                "check-regenerated check:\n\t@false\n")
+                    (self.root / release.CHESS / "Makefile").write_text(makefile)
+                    self.refresh_pins()
+                    self.build()
+                    with self.assertRaisesRegex(RuntimeError, name):
+                        release.verify(self.path, **flags)
 
     def test_make_environment_cannot_ignore_failures(self):
         (self.root / release.CHESS / "Makefile").write_text(".PHONY: check\ncheck:\n\t@false\n")
@@ -270,7 +312,8 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(full=full, failing=failing):
                 makefile = "PYTHON ?= python3\n.PHONY: " + " ".join(targets) + "\n"
                 for target in targets:
-                    command = "$(PYTHON) -c 'raise SystemExit(73)'" if target == failing else "true"
+                    command = ("$(PYTHON) -c 'raise SystemExit(73)'" if target == failing
+                               else self.fresh_table_recipe(target))
                     makefile += f"{target}:\n\t@{command}\n"
                 (self.root / release.CHESS / "Makefile").write_text(makefile)
                 self.refresh_pins()

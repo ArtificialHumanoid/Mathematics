@@ -26,7 +26,7 @@ outside that domain.
 | --- | --- | --- |
 | Necessary budget condition and exact inventory completions | `CountChessDirect.hs` | Independent final-inventory enumeration and binomial weights, including promotions |
 | Origin feasibility and two-color intersection | `CountChessPawnExclusions.hs` | Backtracking and greedy matching; square/file counters |
-| Promotion-free capture-language transitions | `CountChessGourionLanguage.hs` and the generator in `CountChessDirect.hs` | Primitive tests and complete class-set comparison through four captures using the production frontier schedule |
+| Promotion-free capture-language transitions | `CountChessGourionLanguage.hs` and the generator in `CountChessDirect.hs` | Primitive tests and complete class-set comparison for all materials through four losses and four selected materials through seven |
 | Conditional join on the sixteen-pawn domain | `CountChessJoint.hs` | Guard tests and independent correction calculation |
 | Finite realization, closure, and conditional-join examples | `verify_constraint_systems.py` | Exhaustive finite fixtures, not substitutes for the general proofs |
 | Final ordinary-position count | `publication/joint_constraint_counts.json` | All five components compared with frozen pre-refactor results |
@@ -89,10 +89,8 @@ legacy completion weights, and the full-board zero-loss polynomial
 `resume-square-colors` validates a saved partial full-range checkpoint, including
 its scalar marginals, then reconstructs the capture frontier and skips its
 completed material counts. Partial checkpoints are never accepted for final
-weighting. `regenerate-square-colors` still starts a fresh computation. A full
-run exceeded the default 768-MiB heap after 31 cases; those cases were saved.
-Larger remote runs may override `RTS` and `HALL_LIMIT` within the enclosing
-resource allocation, without changing the workstation defaults.
+weighting. `regenerate-square-colors` starts a fresh computation. An earlier
+full run exceeded a 768-MiB heap after 31 cases; those cases were saved.
 
 The successful resumed run used GHC 9.10.3, an 8-GiB container, zero swap, a
 two-CPU ceiling, a 4-GiB Haskell heap, and a 7-GiB address-space limit for
@@ -199,8 +197,11 @@ origin tables, including the general promotion-allowing baseline and both
 single-color and simultaneous failure terms. This generated diagnostic is not
 a frozen input. `make ... check-capture-recurrence` separately compares complete
 word sets for every sixteen-pawn material through four captures, before and
-after the shared frontier's final compaction. The bounded explicit enumerator
-does not remain in memory during full regeneration.
+after the shared frontier's final compaction. It also compares the complete
+sets at losses (White, Black) of `(1,4)`, `(0,5)`, `(0,6)` and `(0,7)`.
+The mixed case combines predecessors from both colors. The one-sided chain
+reaches a full six-pawn file at loss six and exercises the file capacity on
+the next capture. These checks run separately from full table regeneration.
 
 ## Regenerate the Tables
 
@@ -211,10 +212,14 @@ verification. Capture-table bytes and the final count must reproduce exactly;
 origin records may differ only in elapsed-time metadata. No historical pilot
 reports are required. Compilation and regeneration stay inside the caller's
 resource scope, with no nested guard or network access.
-This option regenerates the scalar tables; the supplied square-color table is
-validated and weighted, not regenerated. Use the separate
-`regenerate-square-colors` target and a sufficient guarded allocation to
-regenerate that table too.
+To regenerate the square-color histogram as well, use
+`release.verify(path, full=True, full_square_colors=True)`. To check only
+the histogram against the supplied scalar marginals, use
+`release.verify(path, full_square_colors=True)`. Each selected capture
+generator starts with its output file absent. Before reweighting, the
+verifier compares the entire regenerated file to the archived bytes,
+including all 64 material rows and all 1,088 bins for square colors.
+The receipt records the archive hash and which regenerations ran.
 
 In a fresh extracted copy, `make -C combinatorics/chess regenerate-capture`
 recomputes the full capture table and generates missing origin tables. The
@@ -223,9 +228,12 @@ that command alone is not a claim to have regenerated every origin table.
 
 The prior serial capture run took 1,235.999 seconds with GHC 9.0.2 and used
 782 MiB total runtime memory. That is a historical measurement, not a timing
-for this refactoring. The make recipes retain 2-GiB address-space and 768-MiB
-Haskell-heap limits. On shared workstations, run the outer verification driver
-through the host resource scheduler; do not run concurrent heavy jobs.
+for this refactoring. The make defaults are a 2-GiB address-space limit
+and a 768-MiB Haskell heap. The verifier passes
+`HALL_LIMIT='timeout 14400s prlimit --as=7516192768 --'` and `RTS='+RTS -M4g -RTS'` only to
+`regenerate-square-colors`, including for older archives. Use the same
+make overrides for standalone fresh square-color generation. Run that
+verification in an 8-GiB allocation under the host resource scheduler.
 
 ## Scope and Provenance
 
@@ -236,8 +244,8 @@ whether each claim matches the included bytes. The older `CountChessDirect.hs`
 producer claim does not match the current source; it is retained as historical
 metadata, not certified provenance. Even a matching source hash does not prove
 which source an earlier execution used, so `historical_execution_verified`
-remains false. A fresh full-regeneration receipt instead establishes that the
-identified current snapshot reproduces the supplied counts. Updating a source
+remains false. A fresh regeneration receipt establishes which tables the
+identified snapshot reproduced. Updating a source
 manifest alone certifies neither regeneration nor an old execution. `MANIFEST.json`
 identifies every archived byte. The archive builder retains its historical
 `private_review_snapshot` marker: it performs no upload or release operation,

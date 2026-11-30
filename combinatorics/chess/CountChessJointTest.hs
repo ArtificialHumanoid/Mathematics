@@ -1,7 +1,7 @@
 module CountChessJointTest where
 
 import Control.Exception (IOException, try)
-import Control.Monad (foldM, forM_, unless)
+import Control.Monad (foldM, forM_, unless, when)
 import Control.Monad.State.Strict (runState)
 import Data.Either (isLeft, isRight)
 import qualified Data.IntMap.Strict as IM
@@ -297,16 +297,31 @@ captureRecurrenceTests = do
   let (root,arena) = runState
         (GL.singleton (replicate 8 (fromIntegral (D.gourionFileCode [D.whitePawn,D.blackPawn]))))
         (GL.emptyArena 6)
-      verify (a,b) node current () = check
-        ("complete capture language at losses " ++ show (a,b))
-        (D.gourionSymbolicWords node current
-          == (D.gourionCaptureLayers !! (a+b)) M.! (8-a,8-b,8,8))
-      advance frontier loss = do
-        next@(roots,current,()) <- D.advanceGourionSymbolicLayer verify frontier loss
+      material (a,b) = (8-a,8-b,8,8)
+      verify expected losses node current () = forM_ (M.lookup (material losses) expected) $ \words' ->
+        check ("complete capture language at losses " ++ show losses)
+          (D.gourionSymbolicWords node current == words')
+      advance expected frontier loss = do
+        next@(roots,current,()) <- D.advanceGourionSymbolicLayer (verify expected) frontier loss
         check "all sibling materials retained"
           (M.keys roots == [(a,loss-a) | a <- [0..loss]])
-        forM_ (M.toList roots) $ \(material,node) -> verify material node current ()
+        forM_ (M.toList roots) $ \(key,node) -> verify expected key node current ()
         pure next
-  verify (0,0) root arena ()
-  _ <- foldM advance (M.singleton (0,0) root,arena,()) [1..4]
-  putStrLn "PASS: all 15 sixteen-pawn material languages through loss four; complete sets and shared frontier compaction."
+      shallow frontier loss = do
+        let layer = D.gourionCaptureLayers !! loss
+            expected = M.fromList [(m,layer M.! m) | a <- [0..loss], let m = material (a,loss-a)]
+        advance expected frontier loss
+      deeper (frontier,parents) loss = do
+        -- (1,4) uses both predecessor colors; the one-sided chain first fills
+        -- a six-pawn file at loss six and attempts further transfers at seven.
+        let selected = (0,loss) : [(1,4) | loss == 5]
+            expected = M.fromList [(m,D.gourionMaterialClasses parents m)
+                                  | key <- selected, let m = material key]
+        next <- advance expected frontier loss
+        when (loss == 6) $ check "a full file is reached before the seventh loss"
+          (any (any ((==6) . length) . D.gourionUnpack) (expected M.! material (0,6)))
+        pure (next,expected)
+  verify (head D.gourionCaptureLayers) (0,0) root arena ()
+  fourth <- foldM shallow (M.singleton (0,0) root,arena,()) [1..4]
+  _ <- foldM deeper (fourth,D.gourionCaptureLayers !! 4) [5..7]
+  putStrLn "PASS: all 15 capture languages through loss four and four selected languages through loss seven, before and after frontier compaction."
