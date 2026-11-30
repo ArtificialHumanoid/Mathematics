@@ -229,11 +229,13 @@ that command alone is not a claim to have regenerated every origin table.
 The prior serial capture run took 1,235.999 seconds with GHC 9.0.2 and used
 782 MiB total runtime memory. That is a historical measurement, not a timing
 for this refactoring. The make defaults are a 2-GiB address-space limit
-and a 768-MiB Haskell heap. The verifier passes
-`HALL_LIMIT='timeout 14400s prlimit --as=7516192768 --'` and `RTS='+RTS -M4g -RTS'` only to
-`regenerate-square-colors`, including for older archives. Use the same
-make overrides for standalone fresh square-color generation. Run that
-verification in an 8-GiB allocation under the host resource scheduler.
+and a 768-MiB Haskell heap. For `regenerate-square-colors`, including in
+older archives, the verifier uses `RTS='+RTS -M4g -RTS'` and
+`HALL_LIMIT='timeout 14400s prlimit --as=12884901888 --'`. Use these
+overrides for standalone fresh square-color generation. The 12-GiB virtual
+address-space ceiling accommodates the GHC 9.4 Linux runtime's heap
+reservation. Run this check with an 8-GiB memory limit and zero swap
+under the host resource scheduler.
 
 ## Scope and Provenance
 

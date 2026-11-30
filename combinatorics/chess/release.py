@@ -220,10 +220,10 @@ def verify(path, *, full=False, full_square_colors=False):
             regenerate_table("gourion_symbolic16_14.txt", "regenerate-capture")
             subprocess.run([*make, "check-regenerated"], cwd=cwd, env=make_environment, check=True)
         if full_square_colors:
-            # Earlier archives also have this target, with a 768-MiB default
-            # heap that cannot finish the full histogram.
+            # Older archive targets default to a 768-MiB heap. GHC 9.4 also
+            # reserves only part of RLIMIT_AS for heap addresses on Linux.
             regenerate_table("gourion_square_colors16_14.txt", "regenerate-square-colors",
-                             "HALL_LIMIT=timeout 14400s prlimit --as=7516192768 --",
+                             "HALL_LIMIT=timeout 14400s prlimit --as=12884901888 --",
                              "RTS=+RTS -M4g -RTS")
         subprocess.run([*make, "check"], cwd=cwd, env=make_environment, check=True)
         for name, expected in manifest["files"].items():

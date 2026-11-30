@@ -272,7 +272,7 @@ class ReleaseTests(unittest.TestCase):
         makefile = ("RTS := +RTS -M768m -RTS\nHALL_LIMIT := timeout 6900s prlimit --as=2147483648 --\n"
                     f".PHONY: {target} check\n{target}:\n"
                     "\t@test '$(RTS)' = '+RTS -M4g -RTS'\n"
-                    "\t@test '$(HALL_LIMIT)' = 'timeout 14400s prlimit --as=7516192768 --'\n"
+                    "\t@test '$(HALL_LIMIT)' = 'timeout 14400s prlimit --as=12884901888 --'\n"
                     f"\t@{self.fresh_table_recipe(target)}\n"
                     "check:\n\t@test '$(RTS)' = '+RTS -M768m -RTS'\n")
         (self.root / release.CHESS / "Makefile").write_text(makefile)
