@@ -242,14 +242,21 @@ under the host resource scheduler.
 `SOURCES.sha256` identifies the included source bytes, whose hashes the
 independent verifier checks. Its `source_provenance` report distinguishes
 those verified hashes from recorded historical producer claims and reports
-whether each claim matches the included bytes. The older `CountChessDirect.hs`
-producer claim does not match the current source; it is retained as historical
-metadata, not certified provenance. Even a matching source hash does not prove
-which source an earlier execution used, so `historical_execution_verified`
-remains false. A fresh regeneration receipt establishes which tables the
-identified snapshot reproduced. Updating a source
-manifest alone certifies neither regeneration nor an old execution. `MANIFEST.json`
-identifies every archived byte. The archive builder retains its historical
+whether each claim matches the included bytes. The recorded historical
+producer hash for `CountChessDirect.hs` differs from the included source.
+Confirming which source ran historically would require evidence from that
+execution. The report records `historical_execution_verified` as false.
+
+A fresh run with GHC 9.4.7 reproduced both ordinary-position bounds for
+commit `06856ca5feb0ca2ee102cc64d1b31240f1e577ce` (archive SHA-256
+`7de6dbca533f34239f31828b29c2aa542d90efd636edbc7e3afa1ff99e515831`).
+The archive's `full=True` check reproduced all 20 origin tables
+coefficientwise and the 64-row scalar capture table byte for byte. Running
+`full_square_colors=True` from verifier commit
+`3ec17d133862395a6f122948a016bef5ebb1a702` on the same archive regenerated
+all 1,088 square-color bins and reproduced the complete table byte for byte.
+
+`MANIFEST.json` identifies every archived byte. The archive builder retains its historical
 `private_review_snapshot` marker: it performs no upload or release operation,
 and its authorization field is not an access-control or licensing condition.
 The public Git commit identifies this review version; no release tag is claimed.
